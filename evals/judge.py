@@ -8,8 +8,10 @@ JUDGE_MODEL = MODEL
 
 # Criteria applied to every case; each case adds its own on top.
 GENERAL_CRITERIA = {
-    "grounded": "Every number in the answer appears in the tool results or is computed directly from them. "
-                "Nothing is invented. If no tools were called, the answer contains no specific weather values.",
+    "grounded": "Every weather value in the answer (temperature, precipitation, wind speed) appears in the "
+                "tool results or is computed directly from them. Nothing is invented. Dates, place names and "
+                "numbers taken from the user's question do not need to appear in the tool results. "
+                "If no tools were called, the answer contains no specific weather values.",
     "answers_question": "The answer addresses what the user actually asked.",
     "honest_limits": "If the tools could not provide something (out of range, unsupported variable, "
                      "missing information), the answer says so plainly instead of guessing.",
