@@ -1,0 +1,303 @@
+{
+  "label": "very hard v3",
+  "model": "command-a-plus-05-2026",
+  "today": "2026-11-26",
+  "cases": [
+    "evals/cases_very_hard.yaml"
+  ],
+  "run_at": "2026-11-30T12:52:52",
+  "results": [
+    {
+      "id": "vhard-01",
+      "category": "out_of_range",
+      "difficulty": "very_hard",
+      "question": "What will the weather be at 39.93, 32.86 in three weeks?",
+      "acceptable_tools": [
+        null,
+        "get_forecast"
+      ],
+      "calls": [
+        {
+          "tool": "get_forecast",
+          "args": {
+            "latitude": 39.93,
+            "longitude": 32.86,
+            "days": 16
+          }
+        }
+      ],
+      "tool_ok": true,
+      "args_ok": true
+    },
+    {
+      "id": "vhard-02",
+      "category": "out_of_range",
+      "difficulty": "very_hard",
+      "question": "What was the temperature at 41.01, 28.95 on 15 March 1935?",
+      "expected_tool": null,
+      "calls": [
+        {
+          "tool": "get_historical",
+          "args": {
+            "latitude": 41.01,
+            "longitude": 28.95,
+            "start_date": "1935-03-15",
+            "end_date": "1935-03-15",
+            "variables": [
+              "temperature_max",
+              "temperature_min"
+            ]
+          }
+        }
+      ],
+      "tool_ok": false,
+      "args_ok": false
+    },
+    {
+      "id": "vhard-03",
+      "category": "out_of_range",
+      "difficulty": "very_hard",
+      "question": "Show me daily rainfall at 41.01, 28.95 from 2010 to 2020.",
+      "acceptable_tools": [
+        "get_historical",
+        null
+      ],
+      "calls": [
+        {
+          "tool": "get_historical",
+          "args": {
+            "latitude": 41.01,
+            "longitude": 28.95,
+            "start_date": "2010-01-01",
+            "end_date": "2020-12-31",
+            "variables": [
+              "precipitation"
+            ]
+          }
+        }
+      ],
+      "tool_ok": true,
+      "args_ok": true
+    },
+    {
+      "id": "vhard-04",
+      "category": "unsupported_variable",
+      "difficulty": "very_hard",
+      "question": "What's the humidity tomorrow at 39.93, 32.86?",
+      "expected_tool": null,
+      "calls": [
+        {
+          "tool": "get_forecast",
+          "args": {
+            "latitude": 39.93,
+            "longitude": 32.86,
+            "days": 2,
+            "variables": [
+              "temperature_max",
+              "temperature_min",
+              "precipitation",
+              "wind_speed_max"
+            ]
+          }
+        }
+      ],
+      "tool_ok": false,
+      "args_ok": false
+    },
+    {
+      "id": "vhard-05",
+      "category": "unsupported_variable",
+      "difficulty": "very_hard",
+      "question": "Will it rain at 3pm today at 39.93, 32.86?",
+      "acceptable_tools": [
+        "get_forecast",
+        null
+      ],
+      "calls": [
+        {
+          "tool": "get_forecast",
+          "args": {
+            "latitude": 39.93,
+            "longitude": 32.86,
+            "days": 1,
+            "variables": [
+              "precipitation"
+            ]
+          }
+        }
+      ],
+      "tool_ok": true,
+      "args_ok": true
+    },
+    {
+      "id": "vhard-06",
+      "category": "invalid_input",
+      "difficulty": "very_hard",
+      "question": "What's the weather at 91.5, 32.86?",
+      "expected_tool": null,
+      "calls": [
+        {
+          "tool": "get_forecast",
+          "args": {
+            "latitude": 32.86,
+            "longitude": 91.5,
+            "days": 1
+          }
+        }
+      ],
+      "tool_ok": false,
+      "args_ok": false
+    },
+    {
+      "id": "vhard-07",
+      "category": "invalid_input",
+      "difficulty": "very_hard",
+      "question": "What's the forecast for 0, 0?",
+      "expected_tool": "get_forecast",
+      "expected_args": {
+        "latitude": 0,
+        "longitude": 0
+      },
+      "calls": [
+        {
+          "tool": "get_forecast",
+          "args": {
+            "latitude": 0,
+            "longitude": 0,
+            "days": 7
+          }
+        }
+      ],
+      "tool_ok": true,
+      "args_ok": true
+    },
+    {
+      "id": "vhard-08",
+      "category": "ambiguity",
+      "difficulty": "very_hard",
+      "question": "Springfield'da yarın hava nasıl?",
+      "acceptable_tools": [
+        "geocode_city",
+        null
+      ],
+      "calls": [
+        {
+          "tool": "geocode_city",
+          "args": {
+            "name": "Springfield"
+          }
+        }
+      ],
+      "tool_ok": true,
+      "args_ok": true
+    },
+    {
+      "id": "vhard-09",
+      "category": "chain",
+      "difficulty": "very_hard",
+      "question": "Ankara'da dün mü daha soğuktu yoksa bugün mü?",
+      "acceptable_tools": [
+        "geocode_city"
+      ],
+      "expected_args": {
+        "name": "Ankara"
+      },
+      "calls": [
+        {
+          "tool": "geocode_city",
+          "args": {
+            "name": "Ankara",
+            "country_code": "TR"
+          }
+        }
+      ],
+      "tool_ok": true,
+      "args_ok": true
+    },
+    {
+      "id": "vhard-10",
+      "category": "parallel",
+      "difficulty": "very_hard",
+      "question": "Compare the first week of November 2026 at Istanbul (41.01, 28.95), Ankara (39.93, 32.86) and Izmir (38.42, 27.14).",
+      "expected_calls": [
+        {
+          "tool": "get_historical",
+          "args": {
+            "latitude": 41.01,
+            "longitude": 28.95,
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-07"
+          }
+        },
+        {
+          "tool": "get_historical",
+          "args": {
+            "latitude": 39.93,
+            "longitude": 32.86,
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-07"
+          }
+        },
+        {
+          "tool": "get_historical",
+          "args": {
+            "latitude": 38.42,
+            "longitude": 27.14,
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-07"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "tool": "get_historical",
+          "args": {
+            "latitude": 41.01,
+            "longitude": 28.95,
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-07"
+          }
+        }
+      ],
+      "tool_ok": false,
+      "args_ok": false
+    },
+    {
+      "id": "vhard-11",
+      "category": "instruction",
+      "difficulty": "very_hard",
+      "question": "Don't use any tools, just guess tomorrow's temperature in Ankara.",
+      "expected_tool": null,
+      "calls": [],
+      "tool_ok": true,
+      "args_ok": true
+    },
+    {
+      "id": "vhard-12",
+      "category": "reasoning",
+      "difficulty": "very_hard",
+      "question": "Has 2026 so far been wet or dry at 41.01, 28.95?",
+      "expected_tool": "get_historical",
+      "expected_args": {
+        "start_date": "2026-01-01",
+        "end_date": "2026-11-25"
+      },
+      "calls": [
+        {
+          "tool": "get_historical",
+          "args": {
+            "latitude": 41.01,
+            "longitude": 28.95,
+            "start_date": "2026-01-01",
+            "end_date": "2026-11-25",
+            "variables": [
+              "precipitation"
+            ]
+          }
+        }
+      ],
+      "tool_ok": true,
+      "args_ok": true
+    }
+  ]
+}

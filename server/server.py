@@ -3,8 +3,16 @@ from datetime import date
 from mcp.server.mcpserver import MCPServer
 import httpx
 from typing import Literal
+from typing import Annotated
+
+from pydantic import Field
 
 Variable = Literal["temperature_max", "temperature_min", "precipitation", "wind_speed_max"]
+# Reusable argument types: the bounds and descriptions go into the JSON Schema,
+# and the server rejects out-of-range values before calling Open-Meteo
+Latitude = Annotated[float, Field(ge=-90, le=90, description="Latitude in decimal degrees, -90 to 90")]
+Longitude = Annotated[float, Field(ge=-180, le=180, description="Longitude in decimal degrees, -180 to 180")]
+ForecastDays = Annotated[int, Field(ge=1, le=16, description="Number of forecast days starting today, 1 to 16")]
 
 OPEN_METEO_NAMES = {
     "temperature_max": "temperature_2m_max",
@@ -71,7 +79,7 @@ async def geocode_city(name: str, country_code: str | None = None) -> dict:
             "country_code": location.get("country_code"),
         }
 @mcp.tool()
-async def get_forecast(latitude: float, longitude: float, days: int = 7, variables: list[Variable]| None = None ) -> dict:
+async def get_forecast(latitude: Latitude, longitude: Longitude, days: ForecastDays = 7, variables: list[Variable] | None = None ) -> dict:
     """Get the daily weather forecast for a location, starting today and up to 16 days ahead.
     Use this for today and any future date. For yesterday or any earlier date, use
     get_historical instead. Requires coordinates; if you only have a place name,
@@ -106,7 +114,7 @@ async def get_forecast(latitude: float, longitude: float, days: int = 7, variabl
 
     return _reshape_daily(data, variables)
 @mcp.tool()
-async def get_historical(latitude: float, longitude: float, start_date: str, end_date: str, variables: list[Variable] | None = None) -> dict:
+async def get_historical(latitude: Latitude, longitude: Longitude, start_date: str, end_date: str, variables: list[Variable] | None = None) -> dict:
     """Get the daily historical weather data for a location between two dates.
        Use this for yesterday or any earlier date. The end_date can never be today:
        for "the last N days" or "so far this year", end the range at yesterday.
