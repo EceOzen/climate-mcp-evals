@@ -11,12 +11,26 @@ from dotenv import load_dotenv
 load_dotenv()  # reads COHERE_API_KEY from .env
 co = cohere.ClientV2(api_key=os.environ["COHERE_API_KEY"])
 MODEL = "command-a-plus-05-2026"
+STRICT_TOOLS = True  # force tool calls to follow the JSON Schema (Cohere Chat API v2)
 MAX_TURNS = 5  # safety limit against endless tool loops
 
 server = StdioServerParameters(
     command=sys.executable,          # same Python that runs this script (the conda env)
     args=["server/server.py"],
 )
+
+# Cohere's strict mode rejects some JSON Schema keywords. The server still
+# enforces them, so they are only removed from the copy sent to Cohere.
+STRICT_UNSUPPORTED = {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}
+
+
+def strip_keywords(schema, keywords: set[str]):
+    """Return a copy of a JSON Schema without the given keywords, at any depth."""
+    if isinstance(schema, dict):
+        return {k: strip_keywords(v, keywords) for k, v in schema.items() if k not in keywords}
+    if isinstance(schema, list):
+        return [strip_keywords(item, keywords) for item in schema]
+    return schema
 
 def to_cohere_tools(mcp_tools) -> list[dict]:
     """Convert MCP tool definitions to Cohere's tool format."""
@@ -27,7 +41,11 @@ def to_cohere_tools(mcp_tools) -> list[dict]:
             "function": {
                 "name": tool.name,
                 "description": tool.description,
-                "parameters": tool.input_schema,
+                "parameters": (
+                    strip_keywords(tool.input_schema, STRICT_UNSUPPORTED)
+                    if STRICT_TOOLS
+                    else tool.input_schema
+                ),
             },
         })
 

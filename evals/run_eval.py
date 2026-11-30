@@ -10,7 +10,7 @@ import anyio
 import yaml
 from mcp import Client
 
-from bridge.run import MODEL, co, server, to_cohere_tools
+from bridge.run import MODEL, co, server, to_cohere_tools, STRICT_TOOLS
 
 TODAY = "2026-11-26"  # fixed so that expected dates never change (a Thursday)
 SYSTEM_PROMPT = f"Today is {TODAY}."
@@ -84,6 +84,7 @@ def first_turn_calls(question: str, tools: list[dict]) -> list[dict]:
         ],
         tools=tools,
         temperature=0,
+        strict_tools=STRICT_TOOLS,
     )
     return [
         {"tool": tc.function.name, "args": json.loads(tc.function.arguments)}
@@ -91,21 +92,43 @@ def first_turn_calls(question: str, tools: list[dict]) -> list[dict]:
     ]
 
 
+def aggregate(case: dict, runs: list[dict]) -> dict:
+    """Combine repeated runs of one case into a single result.
+
+    A case counts as passing when most of its runs pass. pass_rate keeps the
+    full picture, so a case that passes 2 of 3 times shows up as unstable.
+    """
+    passes = sum(run["tool_ok"] and run["args_ok"] for run in runs)
+    majority = len(runs) // 2 + 1
+    return {
+        **case,
+        "runs": runs,
+        "pass_rate": passes / len(runs),
+        "calls": runs[0]["calls"],
+        "tool_ok": sum(run["tool_ok"] for run in runs) >= majority,
+        "args_ok": sum(run["args_ok"] for run in runs) >= majority,
+    }
+
+
 def summarize(results: list[dict]) -> None:
     categories = sorted({r["category"] for r in results})
-    print(f"\n{'category':<24}{'tool':>10}{'args':>10}")
+    print(f"\n{'category':<24}{'tool':>10}{'args':>10}{'unstable':>10}")
     for cat in categories + ["ALL"]:
         rows = results if cat == "ALL" else [r for r in results if r["category"] == cat]
         tool = sum(r["tool_ok"] for r in rows)
         args = sum(r["args_ok"] for r in rows)
-        print(f"{cat:<24}{tool:>5}/{len(rows):<4}{args:>5}/{len(rows):<4}")
-    print("\nFailures:")
+        unstable = sum(0 < r.get("pass_rate", 1) < 1 for r in rows)
+        print(f"{cat:<24}{tool:>5}/{len(rows):<4}{args:>5}/{len(rows):<4}{unstable:>6}")
+    print("\nFailures and unstable cases:")
     for r in results:
-        if not (r["tool_ok"] and r["args_ok"]):
-            print(f"  {r['id']}: got {r['calls']}")
+        rate = r.get("pass_rate", 1.0 if r["tool_ok"] and r["args_ok"] else 0.0)
+        if rate < 1:
+            runs = r.get("runs", [r])
+            failing = next(run["calls"] for run in runs if not (run["tool_ok"] and run["args_ok"]))
+            print(f"  {r['id']} (passed {rate:.0%} of runs): got {failing}")
 
 
-async def main(case_paths: list[str], out_path: str, label: str) -> None:
+async def main(case_paths: list[str], out_path: str, label: str, n_runs: int) -> None:
     cases = []
     for path in case_paths:
         cases += yaml.safe_load(Path(path).read_text(encoding="utf-8"))
@@ -115,19 +138,26 @@ async def main(case_paths: list[str], out_path: str, label: str) -> None:
 
     results = []
     for i, case in enumerate(cases):
-        calls = first_turn_calls(case["question"], tools)
-        tool_ok, args_ok = score_case(case, calls)
-        results.append({**case, "calls": calls, "tool_ok": tool_ok, "args_ok": args_ok})
-        print(f"[{i + 1}/{len(cases)}] {case['id']}: tool={'ok' if tool_ok else 'FAIL'} args={'ok' if args_ok else 'FAIL'}")
-        time.sleep(SECONDS_BETWEEN_CALLS)
+        runs = []
+        for _ in range(n_runs):
+            calls = first_turn_calls(case["question"], tools)
+            tool_ok, args_ok = score_case(case, calls)
+            runs.append({"calls": calls, "tool_ok": tool_ok, "args_ok": args_ok})
+            time.sleep(SECONDS_BETWEEN_CALLS)
+        result = aggregate(case, runs)
+        results.append(result)
+        marks = "".join("." if run["tool_ok"] and run["args_ok"] else "F" for run in runs)
+        print(f"[{i + 1}/{len(cases)}] {case['id']}: {marks}")
 
     summarize(results)
     Path(out_path).parent.mkdir(exist_ok=True)
     Path(out_path).write_text(json.dumps({
         "label": label,
         "model": MODEL,
+        "strict_tools": STRICT_TOOLS,
         "today": TODAY,
         "cases": case_paths,
+        "runs_per_case": n_runs,
         "run_at": datetime.now().isoformat(timespec="seconds"),
         "results": results,
     }, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -139,5 +169,6 @@ if __name__ == "__main__":
     parser.add_argument("--cases", nargs="+", default=["evals/cases.yaml"])
     parser.add_argument("--out", default="results/v1.json")
     parser.add_argument("--label", default="v1 baseline")
+    parser.add_argument("--runs", type=int, default=1, help="repeat each case this many times")
     args = parser.parse_args()
-    anyio.run(main, args.cases, args.out, args.label)
+    anyio.run(main, args.cases, args.out, args.label, args.runs)

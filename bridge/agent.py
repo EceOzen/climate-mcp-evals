@@ -1,7 +1,6 @@
 """Reusable tool-use loop: run a conversation until the model answers, recording every tool call."""
 import json
-
-from bridge.run import MAX_TURNS, MODEL, co, run_tool
+from bridge.run import MAX_TURNS, MODEL, STRICT_TOOLS, co, run_tool
 
 
 async def run_agent(client, tools: list[dict], messages: list[dict], model: str = MODEL) -> tuple[list[dict], str | None]:
@@ -12,7 +11,7 @@ async def run_agent(client, tools: list[dict], messages: list[dict], model: str 
     """
     trace = []
     for _ in range(MAX_TURNS):
-        response = co.chat(model=model, messages=messages, tools=tools, temperature=0)
+        response = co.chat(model=model, messages=messages, tools=tools, temperature=0, strict_tools=STRICT_TOOLS)
         if not response.message.tool_calls:
             answer = "".join(item.text for item in response.message.content if item.type == "text")
             return trace, answer
