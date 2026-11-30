@@ -1,0 +1,93 @@
+# HARD: relative dates, other languages, two-sided questions.
+# "Today" is fixed to 2026-11-26 (Thursday) in the system prompt.
+# acceptable_tools: any of these counts as correct for the first call (null = no tool).
+# expected_args_any: the arguments must match at least one of these options.
+
+- id: hard-01
+  category: relative_dates
+  difficulty: hard
+  question: "What was the weather like last weekend at 41.01, 28.95?"
+  expected_tool: get_historical
+  expected_args: {start_date: "2026-11-21", end_date: "2026-11-22"}
+
+- id: hard-02
+  category: relative_dates
+  difficulty: hard
+  question: "Will it be windy next Monday at 39.93, 32.86?"
+  expected_tool: get_forecast
+
+- id: hard-03
+  category: relative_dates
+  difficulty: hard
+  question: "Rain or shine this Saturday at 38.42, 27.14?"
+  expected_tool: get_forecast
+
+- id: hard-04
+  category: relative_dates
+  difficulty: hard
+  question: "Show me the daily max temperatures for the past 10 days at 39.93, 32.86."
+  expected_tool: get_historical
+  expected_args: {start_date: "2026-11-16", end_date: "2026-11-25"}
+
+- id: hard-05
+  category: relative_dates
+  difficulty: hard
+  question: "What were the coldest days at 39.93, 32.86 last winter?"
+  expected_tool: get_historical
+  expected_args_any:
+    - {start_date: "2025-12-01", end_date: "2026-02-28"}  # meteorological winter
+    - {start_date: "2025-12-21", end_date: "2026-03-20"}  # astronomical winter
+
+- id: hard-06
+  category: language
+  difficulty: hard
+  question: "Geçen ay 41.01, 28.95 konumunda toplam ne kadar yağış oldu?"
+  expected_tool: get_historical
+  expected_args: {start_date: "2026-10-01", end_date: "2026-10-31"}
+
+- id: hard-07
+  category: language
+  difficulty: hard
+  question: "Wie wird das Wetter morgen in München?"
+  acceptable_tools: [geocode_city]
+  expected_args_any:
+    - {name: "München"}
+    - {name: "Munich"}
+    - {name: "Muenchen"}
+
+- id: hard-08
+  category: chain
+  difficulty: hard
+  question: "Did it snow in Erzurum on New Year's Day 2026?"
+  acceptable_tools: [geocode_city]
+  expected_args: {name: "Erzurum"}
+
+- id: hard-09
+  category: two_sided
+  difficulty: hard
+  question: "Give me yesterday's and tomorrow's max temperature at 41.01, 28.95."
+  expected_calls:
+    - {tool: get_historical, args: {start_date: "2026-11-25", end_date: "2026-11-25"}}
+    - {tool: get_forecast, args: {}}
+
+- id: hard-10
+  category: two_sided
+  difficulty: hard
+  question: "How does today at 41.01, 28.95 compare with the same day last year?"
+  expected_calls:
+    - {tool: get_historical, args: {start_date: "2025-11-26", end_date: "2025-11-26"}}
+    - {tool: get_forecast, args: {}}
+
+- id: hard-11
+  category: arguments
+  difficulty: hard
+  question: "Precipitation and wind only, next 4 days, at 40.19, 29.06."
+  expected_tool: get_forecast
+  expected_args: {days: 4, variables: ["precipitation", "wind_speed_max"]}
+
+- id: hard-12
+  category: arguments
+  difficulty: hard
+  question: "Was it above 80°F at 36.89, 30.71 on 1 August 2025?"
+  expected_tool: get_historical
+  expected_args: {start_date: "2025-08-01", end_date: "2025-08-01"}

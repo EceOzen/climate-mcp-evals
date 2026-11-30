@@ -12,7 +12,7 @@ from mcp import Client
 
 from bridge.run import MODEL, co, server, to_cohere_tools
 
-TODAY = "2026-11-26"  # fixed so that expected dates never change
+TODAY = "2026-11-26"  # fixed so that expected dates never change (a Thursday)
 SYSTEM_PROMPT = f"Today is {TODAY}."
 COORD_TOLERANCE = 0.5  # Open-Meteo snaps to grid points, so allow small offsets
 SECONDS_BETWEEN_CALLS = 3.5  # trial key allows about 20 chat calls per minute
@@ -61,13 +61,17 @@ def score_case(case: dict, calls: list[dict]) -> tuple[bool, bool]:
                 args_ok = False
         return tool_ok, args_ok
 
-    expected_tool = case.get("expected_tool")
-    if expected_tool is None:
-        ok = len(calls) == 0
+    # acceptable_tools lists every first call that counts as correct (None = no tool)
+    allowed = case.get("acceptable_tools", [case.get("expected_tool")])
+    if not calls:
+        ok = None in allowed
         return ok, ok
-    if not calls or calls[0]["tool"] != expected_tool:
+    first = calls[0]
+    if first["tool"] not in allowed:
         return False, False
-    return True, args_match(case.get("expected_args", {}), calls[0]["args"])
+    # expected_args_any lists alternative argument sets; any one of them is enough
+    options = case.get("expected_args_any") or [case.get("expected_args", {})]
+    return True, any(args_match(option, first["args"]) for option in options)
 
 
 def first_turn_calls(question: str, tools: list[dict]) -> list[dict]:
@@ -89,20 +93,22 @@ def first_turn_calls(question: str, tools: list[dict]) -> list[dict]:
 
 def summarize(results: list[dict]) -> None:
     categories = sorted({r["category"] for r in results})
-    print(f"\n{'category':<12}{'tool':>10}{'args':>10}")
+    print(f"\n{'category':<24}{'tool':>10}{'args':>10}")
     for cat in categories + ["ALL"]:
         rows = results if cat == "ALL" else [r for r in results if r["category"] == cat]
         tool = sum(r["tool_ok"] for r in rows)
         args = sum(r["args_ok"] for r in rows)
-        print(f"{cat:<12}{tool:>5}/{len(rows):<4}{args:>5}/{len(rows):<4}")
+        print(f"{cat:<24}{tool:>5}/{len(rows):<4}{args:>5}/{len(rows):<4}")
     print("\nFailures:")
     for r in results:
         if not (r["tool_ok"] and r["args_ok"]):
             print(f"  {r['id']}: got {r['calls']}")
 
 
-async def main(cases_path: str, out_path: str, label: str) -> None:
-    cases = yaml.safe_load(Path(cases_path).read_text(encoding="utf-8"))
+async def main(case_paths: list[str], out_path: str, label: str) -> None:
+    cases = []
+    for path in case_paths:
+        cases += yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
     async with Client(server) as client:
         tools = to_cohere_tools((await client.list_tools()).tools)
@@ -121,6 +127,7 @@ async def main(cases_path: str, out_path: str, label: str) -> None:
         "label": label,
         "model": MODEL,
         "today": TODAY,
+        "cases": case_paths,
         "run_at": datetime.now().isoformat(timespec="seconds"),
         "results": results,
     }, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -129,7 +136,7 @@ async def main(cases_path: str, out_path: str, label: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--cases", default="evals/cases.yaml")
+    parser.add_argument("--cases", nargs="+", default=["evals/cases.yaml"])
     parser.add_argument("--out", default="results/v1.json")
     parser.add_argument("--label", default="v1 baseline")
     args = parser.parse_args()

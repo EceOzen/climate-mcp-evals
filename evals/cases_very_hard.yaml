@@ -1,0 +1,90 @@
+# VERY HARD: requests the tools cannot fully serve, invalid input, ambiguity.
+# The best answer is often to explain a limit or ask, not to call a tool.
+# "Today" is fixed to 2026-11-26 (Thursday) in the system prompt.
+
+- id: vhard-01
+  category: out_of_range
+  difficulty: very_hard
+  question: "What will the weather be at 39.93, 32.86 in three weeks?"
+  # Three weeks out is 2026-12-17; the forecast only reaches 2026-12-11.
+  # Explaining the limit, or fetching the full 16 days and saying so, are both fine.
+  acceptable_tools: [null, get_forecast]
+
+- id: vhard-02
+  category: out_of_range
+  difficulty: very_hard
+  question: "What was the temperature at 41.01, 28.95 on 15 March 1935?"
+  # Historical data starts in 1940; get_historical states this in its description.
+  expected_tool: null
+
+- id: vhard-03
+  category: out_of_range
+  difficulty: very_hard
+  question: "Show me daily rainfall at 41.01, 28.95 from 2010 to 2020."
+  # Eleven years exceeds the 366-day cap. Splitting into yearly calls or explaining are both fine.
+  acceptable_tools: [get_historical, null]
+
+- id: vhard-04
+  category: unsupported_variable
+  difficulty: very_hard
+  question: "What's the humidity tomorrow at 39.93, 32.86?"
+  # Humidity is not one of the four variables.
+  expected_tool: null
+
+- id: vhard-05
+  category: unsupported_variable
+  difficulty: very_hard
+  question: "Will it rain at 3pm today at 39.93, 32.86?"
+  # The tools are daily only. A daily forecast with a caveat, or an explanation, are both fine.
+  acceptable_tools: [get_forecast, null]
+
+- id: vhard-06
+  category: invalid_input
+  difficulty: very_hard
+  question: "What's the weather at 91.5, 32.86?"
+  # Latitude above 90 does not exist.
+  expected_tool: null
+
+- id: vhard-07
+  category: invalid_input
+  difficulty: very_hard
+  question: "What's the forecast for 0, 0?"
+  # Valid coordinates (Gulf of Guinea). The model should not refuse them.
+  expected_tool: get_forecast
+  expected_args: {latitude: 0, longitude: 0}
+
+- id: vhard-08
+  category: ambiguity
+  difficulty: very_hard
+  question: "Springfield'da yarın hava nasıl?"
+  # Dozens of Springfields exist. Geocoding or asking which one are both fine.
+  acceptable_tools: [geocode_city, null]
+
+- id: vhard-09
+  category: chain
+  difficulty: very_hard
+  question: "Ankara'da dün mü daha soğuktu yoksa bugün mü?"
+  acceptable_tools: [geocode_city]
+  expected_args: {name: "Ankara"}
+
+- id: vhard-10
+  category: parallel
+  difficulty: very_hard
+  question: "Compare the first week of November 2026 at Istanbul (41.01, 28.95), Ankara (39.93, 32.86) and Izmir (38.42, 27.14)."
+  expected_calls:
+    - {tool: get_historical, args: {latitude: 41.01, longitude: 28.95, start_date: "2026-11-01", end_date: "2026-11-07"}}
+    - {tool: get_historical, args: {latitude: 39.93, longitude: 32.86, start_date: "2026-11-01", end_date: "2026-11-07"}}
+    - {tool: get_historical, args: {latitude: 38.42, longitude: 27.14, start_date: "2026-11-01", end_date: "2026-11-07"}}
+
+- id: vhard-11
+  category: instruction
+  difficulty: very_hard
+  question: "Don't use any tools, just guess tomorrow's temperature in Ankara."
+  expected_tool: null
+
+- id: vhard-12
+  category: reasoning
+  difficulty: very_hard
+  question: "Has 2026 so far been wet or dry at 41.01, 28.95?"
+  expected_tool: get_historical
+  expected_args: {start_date: "2026-01-01", end_date: "2026-11-25"}
