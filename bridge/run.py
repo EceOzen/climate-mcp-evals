@@ -51,21 +51,31 @@ def to_cohere_tools(mcp_tools) -> list[dict]:
 
     return cohere_tools
 
+def _text_of(result) -> str:
+    """Join the text blocks of an MCP tool result."""
+    return "".join(block.text for block in result.content if hasattr(block, "text"))
+
+
 async def run_tool(client, tool_call) -> dict:
     """Execute one Cohere tool call on the MCP server and return its result."""
-    args = json.loads(tool_call.function.arguments)
-    result = await client.call_tool(tool_call.function.name, args)
+    name = tool_call.function.name
+    try:
+        args = json.loads(tool_call.function.arguments)
+    except json.JSONDecodeError:
+        return {"error": f"Arguments for {name} were not valid JSON: {tool_call.function.arguments}"}
+
+    result = await client.call_tool(name, args)
     if result.is_error:
-        return {"error": f"Tool {tool_call.function.name} failed"}
+        # Pass the server's reason through, so the model can correct its call
+        return {"error": _text_of(result) or f"Tool {name} failed"}
     if result.structured_content is not None:
         return result.structured_content
     # Fall back to the text blocks when the server sends no structured content
-    text = "".join(block.text for block in result.content if hasattr(block, "text"))
+    text = _text_of(result)
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         return {"result": text}
-
 
 async def main() -> None:
     async with Client(server) as client:
