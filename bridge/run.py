@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 load_dotenv()  # reads COHERE_API_KEY from .env
 co = cohere.ClientV2(api_key=os.environ["COHERE_API_KEY"])
 MODEL = "command-a-plus-05-2026"
-STRICT_TOOLS = True  # force tool calls to follow the JSON Schema (Cohere Chat API v2)
+STRICT_TOOLS = False  # force tool calls to follow the JSON Schema (Cohere Chat API v2)
 MAX_TURNS = 5  # safety limit against endless tool loops
 
 server = StdioServerParameters(
