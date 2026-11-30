@@ -108,15 +108,16 @@ async def get_forecast(latitude: float, longitude: float, days: int = 7, variabl
 @mcp.tool()
 async def get_historical(latitude: float, longitude: float, start_date: str, end_date: str, variables: list[Variable] | None = None) -> dict:
     """Get the daily historical weather data for a location between two dates.
-    Use this for yesterday or any earlier date. For today or any future date, use
-    get_forecast instead. Requires coordinates; if you only have a place name,
-    call geocode_city first.
+       Use this for yesterday or any earlier date. The end_date can never be today:
+       for "the last N days" or "so far this year", end the range at yesterday.
+       For today or any future date, use get_forecast instead. Requires coordinates; if you only have a place name,
+       call geocode_city first.
 
     Args:
         latitude: Latitude in decimal degrees, -90 to 90
         longitude: Longitude in decimal degrees, -180 to 180
         start_date: Start date in YYYY-MM-DD format
-        end_date: End date in YYYY-MM-DD format
+        end_date: End date in YYYY-MM-DD format. Must be yesterday or earlier.
         variables: Which daily variables to return. Defaults to all.
     """
     if not variables:
