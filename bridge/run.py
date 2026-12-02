@@ -9,7 +9,7 @@ import cohere
 from dotenv import load_dotenv
 
 load_dotenv()  # reads COHERE_API_KEY from .env
-co = cohere.ClientV2(api_key=os.environ["COHERE_API_KEY"])
+co = cohere.ClientV2(api_key=os.environ["COHERE_API_KEY"], log_warning_experimental_features=False)
 MODEL = "command-a-plus-05-2026"
 STRICT_TOOLS = False  # force tool calls to follow the JSON Schema (Cohere Chat API v2)
 MAX_TURNS = 5  # safety limit against endless tool loops
@@ -99,7 +99,6 @@ async def main() -> None:
             for tc in response.message.tool_calls:
                 print(f"[turn {turn}] {tc.function.name} {tc.function.arguments}")
                 tool_result = await run_tool(client, tc)
-                print("  result:", tool_result)
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tc.id,
