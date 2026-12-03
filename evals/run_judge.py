@@ -13,6 +13,7 @@ from mcp import Client
 from bridge.agent import run_agent
 from bridge.run import MODEL, server, to_cohere_tools
 from evals.judge import JUDGE_MODEL, judge
+from bridge.prompts import system_prompt
 
 SECONDS_PER_CHAT_CALL = 3.5  # trial key allows about 20 chat calls per minute
 
@@ -47,7 +48,7 @@ async def main(cases_path: str, out_path: str, label: str) -> None:
 
         for i, case in enumerate(cases):
             messages = [
-                {"role": "system", "content": f"Today is {today}."},
+                {"role": "system", "content": system_prompt(today)},
                 {"role": "user", "content": case["question"]},
             ]
             trace, answer = await run_agent(client, tools, messages)

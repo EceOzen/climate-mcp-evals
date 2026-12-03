@@ -11,9 +11,10 @@ import yaml
 from mcp import Client
 
 from bridge.run import MODEL, co, server, to_cohere_tools, STRICT_TOOLS
+from bridge.prompts import system_prompt
 
 TODAY = "2026-11-26"  # fixed so that expected dates never change (a Thursday)
-SYSTEM_PROMPT = f"Today is {TODAY}."
+SYSTEM_PROMPT = system_prompt(TODAY)
 COORD_TOLERANCE = 0.5  # Open-Meteo snaps to grid points, so allow small offsets
 SECONDS_BETWEEN_CALLS = 3.5  # trial key allows about 20 chat calls per minute
 

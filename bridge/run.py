@@ -7,6 +7,7 @@ from datetime import date
 
 import cohere
 from dotenv import load_dotenv
+from bridge.prompts import system_prompt
 
 load_dotenv()  # reads COHERE_API_KEY from .env
 co = cohere.ClientV2(api_key=os.environ["COHERE_API_KEY"], log_warning_experimental_features=False)
@@ -83,7 +84,7 @@ async def main() -> None:
         cohere_tools = to_cohere_tools(result.tools)
 
         messages = [
-            {"role": "system", "content": f"Today is {date.today().isoformat()}."},
+            {"role": "system", "content": system_prompt(date.today().isoformat())},
             {"role": "user", "content": "Will it rain in Ankara tomorrow?"},
         ]
 

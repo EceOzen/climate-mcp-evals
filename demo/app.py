@@ -7,6 +7,7 @@ from pathlib import Path
 import anyio
 import streamlit as st
 from mcp import Client
+from bridge.prompts import system_prompt
 
 # Make the repo root importable when Streamlit runs this file from demo/
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -25,7 +26,7 @@ async def ask(question: str, history: list[dict], on_step) -> str:
     async with Client(server) as client:
         tools = to_cohere_tools((await client.list_tools()).tools)
         messages = [
-            {"role": "system", "content": f"Today is {date.today().isoformat()}."},
+            {"role": "system", "content": system_prompt(date.today().isoformat())},
             *history,
             {"role": "user", "content": question},
         ]
