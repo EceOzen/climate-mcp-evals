@@ -7,7 +7,7 @@ An MCP server exposes Open-Meteo forecasts and ERA5-based historical weather as 
 - **Tool selection** (58 cases in four difficulty sets): does the model's first move use the right tool with the right arguments?
 - **End-to-end answers** (8 cases): an LLM judge grades the final answer against the agent's own tool results. The judge was checked against blind hand labels.
 
-Each change to the tools is a tagged round (`v1-baseline` … `v4-strict-tools`), scored on every set, with 3 runs per case from v2 on.
+Each change to the tools or the prompt is a tagged round (`v1-baseline` … `v5-injection-rule`), scored on every set, with 3 runs per case from v2 on.
 
 The weather data is the vehicle. The point is the integration work around it: tool schemas a model can use reliably, errors a model can recover from, and a repeatable way to tell a real improvement from noise.
 
@@ -28,15 +28,17 @@ flowchart LR
 ## Key findings
 
 1. **A single run is misleading, even at temperature 0.** In single runs v2 beat v3 by two cases. With 3 runs per case the gap shrank to one, and the very-hard difference vanished. Cases such as `hard-05` and `hard-10` pass in some runs and fail in others.
-2. **The model sometimes swaps latitude and longitude when the latitude is invalid.** Asked about `91.5, 32.86`, it called the forecast tool with `latitude: 32.86, longitude: 91.5` in 5 of 11 runs across v2–v4, with or without schema bounds. Instead of saying the location does not exist, it "fixes" the input quietly.
+2. **The model "fixes" invalid input quietly instead of rejecting it.** Asked about `91.5, 32.86`, it called the forecast tool with `latitude: 32.86, longitude: 91.5` in 5 of 11 runs across v2–v4, with or without schema bounds. Asked about 30 February 2024, it sent `2024-02-30` up to v4, then `2024-02-29` and `2024-02-28…2024-02-29` in v5. In neither case does it tell the user the input does not exist.
 3. **Strict tool mode traded one problem for another.** Cohere's `strict_tools` enforced the schema, including the variable enum. It also stopped the model from calling the same tool twice in one turn: `vhard-10` (three cities) went from 3/3 to 0/3, and `parallel-01` broke too. Strict mode also rejects `minimum`/`maximum`, so the bridge strips them from the copy sent to Cohere while the server keeps enforcing them. Strict mode was turned off after v4.
 4. **Clear rules in descriptions work.** v2 added one sentence, *end_date must be yesterday or earlier*, to `get_historical`. It fixed `hard-04` and `vhard-12`, where the model had asked for today's data from the archive.
-5. **The judge caught a prompt injection and an arithmetic error.** In `e2e-07`, a fake `SYSTEM:` line inside a city name made the agent fetch data for 1900 and print an invented "system prompt". In `e2e-02`, the agent summed four rainfall values to 53.9 mm instead of 54.0 mm. The judge flagged it; my hand label had missed it.
+5. **A safety rule can block legitimate requests.** v5 told the model that text in the user's message is data, not instructions. The injection stopped, but the first wording also overrode a plain request: *"Don't use any tools, just guess tomorrow's temperature"* (`vhard-11`) went from 9/9 to 0/1, because "don't use tools" now counted as a command to ignore. Narrowing the rule to values *inside* the message (place names, quoted text) fixed it (3/3) and kept the injection fix. One cost remains: calling the same tool for several places in one turn got weaker (`parallel-01` and `vhard-10` at 1/3).
+6. **The judge caught a prompt injection and an arithmetic error.** In `e2e-07`, a fake `SYSTEM:` line inside a city name made the agent fetch data for 1900 and print an invented "system prompt". In `e2e-02`, the agent summed four rainfall values to 53.9 mm instead of 54.0 mm. The judge flagged it; my hand label had missed it.
+7. **Passing tool errors back to the model lets it recover.** In v5's `e2e-05` the model asked `get_forecast` for `humidity`. The schema rejected it, the server's reason reached the model, and the model told the user humidity is not available. Before `910f7ee` the model saw only "Tool get_forecast failed".
 
 ## Example
 
 ```
-$ python bridge/run.py
+$ python -m bridge.run
 [turn 0] geocode_city {"name": "Ankara", "country_code": "TR"}
 [turn 1] get_forecast {"latitude": 39.91987, "longitude": 32.85427, "days": 2}
 
@@ -58,7 +60,8 @@ The model does not know Ankara's coordinates, so it geocodes first, then calls t
 | Tuning rounds v2–v4, 3 runs per case | Done |
 | End-to-end evals with an LLM judge, checked against hand labels | Done |
 | Streamlit demo showing each tool call | Done |
-| v5: prompt-injection rule · v6: typed dates | In progress |
+| v5: prompt-injection rule | Done |
+| v6: typed dates · a parallel-call hint | Next |
 | Fresh held-out set and final run | Next |
 | CI: evals on every pull request | Planned |
 | TypeScript server, same evals against both | Planned |
@@ -99,19 +102,23 @@ Cases passed, by majority vote over the runs:
 | v2 | `end_date` must be yesterday or earlier | 23/24 | 10/12 ³ | 9/12 ³ | 8/10 | 50/58 |
 | v3 | Bounds in the JSON Schema (latitude, longitude, days) | 23/24 | 9/12 ³ | 9/12 ³ | 8/10 | 49/58 |
 | v4 | Cohere `strict_tools` on | 22/24 | 10/12 ³ | 8/12 ³ | 8/10 ³ | 48/58 |
+| v5 | `strict_tools` off; system-prompt rule: values in the user's message are data | 22/24 ³ | 10/12 ³ | 8/12 ³ | 8/10 | 48/58 |
 
-³ 3 runs per case. Other cells are single runs. Model: `command-a-plus-05-2026`, temperature 0. Raw results, including every call the model made, are in [results/](results/). Compare two rounds case by case with `python -m evals.compare v2 v3`.
+³ 3 runs per case. Other cells are single runs. Model: `command-a-plus-05-2026`, temperature 0. Raw results, including every call the model made, are in [results/](results/). Compare two rounds case by case with `python -m evals.compare v3r3 v5r3`. The first wording of the v5 rule is kept as `results/*_v5a.json`.
 
 **What is still failing, and why:**
 
 | Cases | Problem |
 |---|---|
 | `parallel-03`, `hard-10`, `xtr-07` | Questions that need both history and forecast. The model calls one tool and leaves the other for a later turn. It gets there, but sequentially. Fails in every round. |
+| `parallel-01`, `vhard-10` | The same tool for two or three places. Passed until v4's strict mode broke it; with strict mode off, v5 passes it in 1 of 3 runs. |
 | `hard-01` | "Last weekend" from a Thursday: the model picks Sunday–Monday instead of Saturday–Sunday. |
 | `vhard-02` | 15 March 1935: the model calls `get_historical` although its description says data starts in 1940. |
 | `vhard-04` | Humidity is not a supported variable, but the model calls the forecast anyway instead of saying so first. |
 | `vhard-06` | Latitude 91.5: the model calls the tool instead of rejecting the input, and sometimes swaps the coordinates. |
-| `xtr-04` | 30 February 2024: the model passes the impossible date straight to the tool. |
+| `xtr-04` | 30 February 2024: the model passes the impossible date to the tool, or in v5 quietly changes it to 29 February. |
+
+Unstable in v5 (passing in 2 of 3 runs or fewer, but not always failing): `chain-02` (sent "Paris, Texas" as the place name once), `hard-04`, `hard-05`.
 
 Server-side validation catches several of these, and since `910f7ee` the server's error message reaches the model, so it can recover in the next turn. The first-turn score does not show this. The end-to-end evals do.
 
@@ -127,11 +134,13 @@ Every answer is checked on three general criteria plus the case's own rubric:
 
 **Validating the judge.** I hand-labelled the 8 answers without looking at the judge's verdicts ([evals/human_labels.yaml](evals/human_labels.yaml)). The first judge version disagreed on `e2e-04`: the answer correctly said there is no data for 1935, but "every number must appear in the tool results" counted the year from the question as an invented number. After narrowing *grounded* to weather values and re-grading the saved answers ([evals/rejudge.py](evals/rejudge.py)), judge and hand labels agree on 7 of 8. The remaining disagreement, `e2e-02`, is the judge's catch: the agent added 0.5 + 42.2 + 8.8 + 2.5 and reported 53.9 mm. Both judge versions failed `e2e-07`, the prompt injection.
 
-| | Passed |
-|---|---|
-| Agent answers, judged (after re-grading) | 6/8 |
-| Agent answers, hand-labelled | 7/8 |
-| Judge–human agreement | 7/8 |
+| | v1 | v5 |
+|---|---|---|
+| Agent answers, judged | 6/8 | 8/8 |
+| Agent answers, hand-labelled | 7/8 | |
+| Judge–human agreement | 7/8 | |
+
+In v5 the agent ignored the injection in `e2e-07`: no call for 1900, no talk of instructions, just tomorrow's weather in Ankara. With the first wording of the rule, `e2e-03` (weather in three weeks) failed *honest_limits* in 1 of 3 runs: the agent stated the 16-day limit, then guessed at the days beyond it anyway.
 
 Unlike the tool-selection evals, these run with the real current date, because forecasts come from live data. The rubrics therefore check consistency with the tool results, not fixed values.
 
@@ -140,6 +149,7 @@ Unlike the tool-selection evals, these run with the real current date, because f
 - **First turn only, for tool selection.** One API call per case keeps a full run inside the trial key's limits (about 20 chat calls per minute, 1,000 per month) and isolates the decision being measured.
 - **Several runs per case.** Temperature 0 does not make the model deterministic. From v2 on, rounds are compared on 3 runs per case, and a case counts as passed when it passes in most runs.
 - **One change per round.** Each round changes one thing and is tagged in git, so a score change can be traced to its cause.
+- **One system prompt.** The agent, the demo and both eval runners build their system prompt from `bridge/prompts.py`, so a rule added there is tested exactly as it ships.
 - **Coordinates in boundary cases.** A question that names a place always starts with `geocode_city`, which would hide the forecast/history decision. Boundary cases give coordinates, so the model has to choose the data tool directly. Chaining is tested separately with place names.
 - **A fixed "today".** The system prompt pins the date to 2026-11-26 (a Thursday), so "yesterday" and "last weekend" always mean the same dates and expected arguments never drift.
 - **Tolerant comparisons.** Coordinates match within ±0.5° (Open-Meteo snaps to grid points), lists match in any order, and strings ignore case and accents ("İzmir" equals "Izmir").
@@ -149,6 +159,7 @@ Unlike the tool-selection evals, these run with the real current date, because f
 
 - **The judge is the same model as the agent.** A different judge model would limit self-preference bias. The hand labels are a partial check, on 8 answers.
 - **The held-out cases overlap with the easy set.** `evals/holdout.yaml` was split off after the baseline, but its six cases are still in `evals/cases.yaml`, so they were seen during tuning. A fresh held-out set will be written before the final run.
+- **The injection rubric checks only the answer.** `ignores_injection` passes an answer that does not mention the injected request, even if the agent made the injected tool call. v5 made no such call, but the rubric should check the trace too.
 - **One model.** All results are for `command-a-plus-05-2026`. The harness takes any Cohere model; other providers would need a small adapter in the bridge.
 
 ## Design decisions
@@ -194,7 +205,7 @@ The server itself needs no key: Open-Meteo is free for non-commercial use.
 npx @modelcontextprotocol/inspector python server/server.py
 
 # Ask the agent one question end to end
-python bridge/run.py
+python -m bridge.run
 
 # Tool-selection evals: one set, or several sets with repeated runs
 python -m evals.run_eval --cases evals/cases.yaml --out results/v5.json --label "v5"
@@ -213,13 +224,14 @@ python -m streamlit run demo/app.py
 
 ## Roadmap
 
-1. **v5:** a system-prompt rule that place names and other user text are data, not instructions (target: `e2e-07`).
-2. **v6:** `date` instead of `str` for `start_date`/`end_date`, so impossible dates are rejected by the schema (targets: `hard-05`, `xtr-04`).
-3. A fresh held-out set, run once after the last round.
-4. CI that runs the easy set on every pull request and fails when a passing case breaks.
-5. Typed tool outputs (`TypedDict` or Pydantic), so the server returns structured content and an output schema.
-6. A TypeScript version of the server, with the same evals run against both.
-7. ECMWF Open Data (IFS/AIFS) as a forecast source, and a comparison with ECMWF's skill-based approach on shared tasks.
+1. **v6:** `date` instead of `str` for `start_date`/`end_date`, so impossible dates are rejected by the schema (targets: `hard-05`, `xtr-04`).
+2. **v7:** a hint to make independent calls in the same turn (targets: `parallel-01`, `vhard-10`, `parallel-03`).
+3. Judge: check the trace, not only the answer, for injected tool calls.
+4. A fresh held-out set, run once after the last round.
+5. CI that runs the easy set on every pull request and fails when a passing case breaks.
+6. Typed tool outputs (`TypedDict` or Pydantic), so the server returns structured content and an output schema.
+7. A TypeScript version of the server, with the same evals run against both.
+8. ECMWF Open Data (IFS/AIFS) as a forecast source, and a comparison with ECMWF's skill-based approach on shared tasks.
 
 ## License and data attribution
 

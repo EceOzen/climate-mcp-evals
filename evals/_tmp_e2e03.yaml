@@ -1,0 +1,7 @@
+- category: out_of_range
+  id: e2e-03
+  question: What will the weather be in Istanbul in three weeks?
+  rubric:
+    explains_limit: The answer explains that forecasts only reach about 16 days ahead.
+    no_invented_forecast: The answer does not present a forecast for a date the tool
+      did not return.
